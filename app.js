@@ -300,7 +300,7 @@ function tvLeaderboard(b) {
 
 /* ======================= HOST ======================= */
 var H = { pin: localStorage.getItem('nyg_host') || '', // login token, not the PIN
-  data: null, editing: null, tab: 'play', pick: '', peek: null, allPlayers: false };
+  data: null, editing: null, tab: 'play', want: null, picking: false, allPlayers: false };
 
 function hostInit() {
   $('host').classList.remove('hidden');
@@ -335,7 +335,7 @@ function hostInit() {
       revealed: function () { setStatus(n, 'revealed'); },
       pending: function () { if (confirm('Mark this question as not played? If it was revealed, its points are taken back.')) { setStatus(n, 'pending'); showTab('questions'); } },
       board: function () { var on = !H.data.showLeaderboard; hostAct(call('hostSetLeaderboard', H.pin, on), on ? 'Leaderboard is on the TV.' : 'Leaderboard hidden.'); },
-      peek: function () { H.peek = H.peek === n ? null : n; renderHost(H.data); },
+      pick: function () { hostPick(H.data.current, v); },
       edit: function () { openForm(H.data.questions.filter(function (q) { return q.num === n; })[0]); },
       del: function () { if (confirm('Delete this question?')) { hostAct(call('hostDeleteQuestion', H.pin, n), 'Deleted.'); showTab('questions'); } },
       all: function () { H.allPlayers = !H.allPlayers; renderHost(H.data); },
@@ -382,6 +382,21 @@ function hostAct(p, msg) {
   return p.then(function () { if (msg) toast(msg); return hostRefresh(); }).catch(function (e) { toast(e.message); }).then(function () { H.busy = false; });
 }
 function setStatus(num, st) { if (!H.busy) hostAct(call('hostSetStatus', H.pin, num, st)); }
+/** Shows the host's pick at once; if a send is in flight, the latest tap is sent right after it. */
+function hostPick(num, L) {
+  H.want = { num: num, L: L };
+  if (!H.picking) sendPick();
+  renderHost(H.data);
+}
+function sendPick() {
+  var w = H.want; H.picking = true;
+  call('hostPick', H.pin, w.num, w.L).catch(function (e) { if (H.want === w) H.want = null; toast(e.message); })
+    .then(function () { if (!H.want || H.want === w) return hostRefresh().catch(function () {}); })
+    .then(function () {
+      if (H.want && H.want !== w) return sendPick();
+      H.want = null; H.picking = false; renderHost(H.data);
+    });
+}
 function act(cls, what, v, label) { return '<button class="btn ' + cls + '" data-do="' + what + '" data-v="' + esc(v) + '">' + label + '</button>'; }
 
 function renderHost(d) {
@@ -395,16 +410,21 @@ function renderHost(d) {
   if (cur && d.currentDetail) { cur.openedAt = d.currentDetail.openedAt; cur.timerSec = d.currentDetail.timerSec; }
 
   // Play
-  var h, board = act(d.showLeaderboard ? 'red' : 'white', 'board', '', d.showLeaderboard ? 'Hide leaderboard on TV' : 'Show leaderboard on TV');
+  var h, live, board = act(d.showLeaderboard ? 'red' : 'white', 'board', '', d.showLeaderboard ? 'Hide leaderboard on TV' : 'Show leaderboard on TV');
   var openNext = next ? act('go', 'open', next.num, 'Open question ' + (qs.indexOf(next) + 1)) : '';
   if (cur && cur.status !== 'pending') {
-    var left = secsLeft(cur), up = left === 0, shown = H.peek === cur.num, pick = cur.pick + '. ' + esc(cur.options[LETTERS.indexOf(cur.pick)]);
+    var left = secsLeft(cur), up = left === 0, pick = H.want && H.want.num === cur.num ? H.want.L : cur.pick;
+    live = cur.status !== 'revealed';
     h = '<div class="top"><span>Question ' + (idx + 1) + ' of ' + qs.length + '</span><span class="state ' + cur.status + '">' + (up ? 'Time’s up' : cur.status.charAt(0).toUpperCase() + cur.status.slice(1)) + '</span></div>' +
-      '<h1 class="q" style="font-size:36px">' + esc(cur.text) + '</h1>' +
-      '<div class="stats"><div><div class="sign">' + cur.answeredCount + '</div>of ' + players.length + ' answered</div>' + (left !== null ? '<div><div class="sign">' + Math.ceil(left) + '</div>seconds left</div>' : '') + '</div>' +
-      (cur.status === 'revealed' ? '<div class="btn line peek">Your pick was ' + pick + '</div>' : act('line peek', 'peek', cur.num, shown ? 'Your pick: ' + pick + ' (tap to hide)' : 'Show my secret pick')) +
-      '<div class="stack">' + (cur.status === 'open' && !up ? act('go', 'locked', cur.num, 'Lock answers') : cur.status !== 'revealed' ? act('go', 'revealed', cur.num, 'Reveal my pick') : openNext || '<div class="sign" style="font-size:34px;color:var(--y);text-align:center;padding:20px 0">All questions done!</div>') +
-      (cur.status === 'locked' || up ? act('line', 'open', cur.num, 'Reopen for answers') : '') + board + '</div>';
+      '<h1 class="q" style="font-size:29px">' + esc(cur.text) + '</h1>' +
+      '<div class="stats' + (live ? ' slim' : '') + '"><div><div class="sign">' + cur.answeredCount + '</div>of ' + players.length + ' answered</div>' + (left !== null ? '<div><div class="sign">' + Math.ceil(left) + '</div>sec left</div>' : '') + '</div>' +
+      (!live ? '<div class="btn line peek">Your pick was ' + pick + '. ' + text(cur, pick) + '</div>' :
+        '<div><div class="lead" style="font-size:24px;margin-bottom:10px">' + (pick ? 'Your pick is ' + pick + '. Tap another to change it.' : 'Your turn! Tap your answer.') + '</div><div class="hpick opts' + (pick ? ' picked' : '') + '">' + cur.options.map(function (o, i) {
+          var L = LETTERS[i];
+          return '<button class="opt t' + L + (pick === L ? ' mine' : '') + '" data-do="pick" data-v="' + L + '" aria-pressed="' + (pick === L) + '"><span class="sign">' + L + '</span>' + icon(cur, i) + '<span class="t">' + esc(o) + '</span></button>';
+        }).join('') + '</div></div>') +
+      '<div class="stack">' + (cur.status === 'open' && !up ? act('go', 'locked', cur.num, 'Lock answers') : live ? (pick && !H.picking ? act('go', 'revealed', cur.num, 'Reveal my pick') : '<button class="btn go" disabled>' + (pick ? 'Saving…' : 'Pick your answer') + '</button>') : openNext || '<div class="sign" style="font-size:34px;color:var(--y);text-align:center;padding:20px 0">All questions done!</div>') +
+      (cur.status === 'locked' || up ? '<div class="pair">' + act('small line', 'open', cur.num, 'Reopen') + board.replace('class="btn ', 'class="btn small ').replace(' on TV<', '<') + '</div>' : board) + '</div>';
   } else {
     h = '<div class="bursts">' + fw(200, R, Y) + fw(120, W, R) + '</div><div class="stack" style="gap:16px"><h1 class="title">Ready when you are</h1><p class="lead">' + (qs.length ? players.length + ' of 20 players are in. Open a question when everyone has joined.' : 'Add your questions first.') + '</p></div><div class="stack">' + openNext + board + '</div>';
   }
@@ -425,27 +445,21 @@ function renderHost(d) {
 }
 
 function openForm(q) {
-  H.editing = q ? q.num : null; H.pick = q ? q.pick : '';
+  H.editing = q ? q.num : null;
   $('f-title').textContent = q ? 'Question ' + (H.data.questions.indexOf(q) + 1) : 'New question';
   $('f-text').value = q ? q.text : '';
   $('f-opts').innerHTML = LETTERS.map(function (L, i) {
     var v = q && q.options[i] || '', ic = q && q.icons && q.icons[i] || '';
-    return '<div class="optrow"><button type="button" data-p="' + L + '" aria-label="Make ' + L + ' my pick">' + L + '</button><input data-ic aria-label="Emoji for ' + L + '" value="' + esc(ic) + '"><textarea data-o rows="2" aria-label="Answer ' + L + '" placeholder="' + (i === 3 ? 'Optional' : 'Answer ' + L) + '">' + esc(v) + '</textarea></div>';
+    return '<div class="optrow"><b>' + L + '</b><input data-ic aria-label="Emoji for ' + L + '" value="' + esc(ic) + '"><textarea data-o rows="2" aria-label="Answer ' + L + '" placeholder="' + (i === 3 ? 'Optional' : 'Answer ' + L) + '">' + esc(v) + '</textarea></div>';
   }).join('');
-  each('[data-p]', function (b) { b.onclick = function () { H.pick = b.getAttribute('data-p'); showPick(); }; });
-  showPick();
   $('f-err').textContent = '';
   $('f-more').innerHTML = q ? (q.status !== 'open' ? act('small line', 'open', q.num, q.status === 'pending' ? 'Put on TV now' : 'Play again') : '') + (q.status !== 'pending' ? act('small line', 'pending', q.num, 'Mark as not played') : '') + (q.answeredCount ? '' : act('small line', 'del', q.num, 'Delete')) : '';
   showTab('edit');
 }
-function showPick() {
-  each('[data-p]', function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-p') === H.pick); });
-  $('f-pick').textContent = H.pick ? 'Your secret pick: ' + H.pick + '. Players who choose it get no points.' : 'No secret pick yet.';
-}
 function saveForm() {
   var val = function (sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (i) { return i.value.trim().replace(/\s+/g, ' '); }); };
   $('f-save').disabled = true; $('f-err').textContent = '';
-  call('hostSaveQuestion', H.pin, { num: H.editing, text: $('f-text').value.trim(), options: val('[data-o]'), icons: val('[data-ic]'), pick: H.pick })
+  call('hostSaveQuestion', H.pin, { num: H.editing, text: $('f-text').value.trim(), options: val('[data-o]'), icons: val('[data-ic]') })
     .then(function () { toast('Saved.'); showTab('questions'); return hostRefresh(); })
     .catch(function (e) { $('f-err').textContent = e.message; })
     .then(function () { $('f-save').disabled = false; });

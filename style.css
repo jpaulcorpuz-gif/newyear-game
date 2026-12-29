@@ -83,7 +83,10 @@ button:disabled { opacity: .5; cursor: default; }
 .stats .sign { font-size: 72px; line-height: .85; margin-bottom: 12px; } .stats > :first-child .sign { color: var(--y); }
 .stats > :last-child:not(:first-child) { text-align: right; }
 .peek { min-height: 72px; justify-content: flex-start; text-align: left; font-size: 26px; font-weight: 700; line-height: 1.05; }
-.go { font-family: var(--sign); font-weight: 400; font-size: 34px; min-height: 116px; }
+.stats.slim { align-items: center; padding-top: 14px; } .stats.slim > div { display: flex; align-items: center; gap: 10px; } .stats.slim > div { white-space: nowrap; font-size: 23px; } .stats.slim .sign { font-size: 40px; margin: 0; }
+.hpick { grid-auto-rows: minmax(50px, auto); gap: 10px; } .hpick .opt { font-size: 22px; gap: 12px; padding: 4px 14px; } .hpick .opt .sign { font-size: 28px; width: 28px; } .hpick .opt .ic { font-size: 26px; }
+.opts.hpick.picked .opt.mine { box-shadow: 0 0 0 2px #1D2266, 0 0 0 6px var(--w); }
+.go { font-family: var(--sign); font-weight: 400; font-size: 32px; min-height: 80px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 20px 14px; }
 .head h1 { font-size: 40px; font-weight: 800; line-height: 1; }
@@ -97,8 +100,7 @@ button:disabled { opacity: .5; cursor: default; }
 .form textarea { display: block; width: 100%; border: 3px solid var(--night); background: var(--w); padding: 8px 10px; font-size: 25px; line-height: 1.08; resize: none; }
 .form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .optrow { display: flex; gap: 8px; margin-top: 10px; }
-.optrow button { flex: none; width: 64px; height: 64px; border: 3px solid var(--night); background: var(--w); font-family: var(--sign); font-weight: 400; font-size: 30px; }
-.optrow button[aria-pressed=true] { background: var(--night); color: var(--y); }
+.optrow b { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border: 3px solid var(--night); background: var(--w); font-family: var(--sign); font-weight: 400; font-size: 30px; }
 .optrow input { flex: none; width: 60px; height: 64px; border: 3px solid var(--night); text-align: center; font-size: 28px; padding: 0; }
 .optrow textarea { flex: 1; min-width: 0; height: 64px; font-size: 23px; line-height: 1.05; padding: 5px 10px; }
 .host-light .err { color: var(--red); }

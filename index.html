@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Bungee&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<link href="style.css?v=4" rel="stylesheet">
+<link href="style.css?v=5" rel="stylesheet">
 </head>
 <body>
 
@@ -59,8 +59,7 @@
       <div class="head"><h1 id="f-title"></h1><button class="link" id="f-cancel">Cancel</button></div>
       <div class="stack form">
         <div><label for="f-text">Question</label><textarea id="f-text" rows="3" style="margin-top:6px"></textarea></div>
-        <fieldset><legend>Answers. Tap a letter to set your secret pick.</legend><div id="f-opts"></div></fieldset>
-        <div id="f-pick" style="font-weight:700"></div>
+        <fieldset><legend>Answers. You pick yours live, while the players answer.</legend><div id="f-opts"></div></fieldset>
         <div class="err" id="f-err" role="alert"></div>
         <button class="btn" id="f-save">Save question</button>
         <div class="pair" id="f-more"></div>
@@ -85,6 +84,6 @@
 <div id="toast" class="toast hidden" role="status"></div>
 
 <script src="config.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

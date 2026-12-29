@@ -6,7 +6,7 @@ async function fresh() {
   const g = await makeDb();
   g.host = await g.call('hostLogin', PIN);
   g.h = (fn, ...a) => g.call(fn, g.host, ...a);
-  g.q = async (pick = 'A', options = ['a', 'b', 'c']) => (await g.h('hostSaveQuestion', { text: 'Q', options, pick })).num;
+  g.q = async () => (await g.h('hostSaveQuestion', { text: 'Q', options: ['a', 'b', 'c'] })).num;
   g.lb = async () => (await g.h('hostGetAll')).leaderboard;
   return g;
 }
@@ -21,7 +21,11 @@ const rows = (lb) => lb.map((r) => [r.rank, r.name, r.points, r.matches, r.prize
 test('3-round test: points, tie-breaker, shared ranks and prizes', async () => {
   const g = await fresh();
   const { questions } = await g.h('hostLoadTest');
-  for (const n of questions) for (const s of ['open', 'locked', 'revealed']) await g.h('hostSetStatus', n, s);
+  for (const [i, n] of questions.entries()) {
+    await g.h('hostSetStatus', n, 'open');
+    await g.h('hostPick', n, 'ABC'[i]);
+    for (const s of ['locked', 'revealed']) await g.h('hostSetStatus', n, s);
+  }
   assert.deepEqual(rows(await g.lb()), EXPECTED);
   await g.h('hostSetStatus', questions[0], 'pending'); // un-revealing takes its points back
   assert.equal((await g.lb()).find((r) => r.name === 'Test Cara').points, 200);
@@ -52,10 +56,11 @@ test('join: duplicates rejected, same token rejoins, max 20', async () => {
 
 test('the pick and counts stay secret until the reveal, for phones and the TV', async () => {
   const g = await fresh();
-  const n = await g.q('B');
+  const n = await g.q();
   const p = await g.call('joinGame', 'Bo', '');
   for (const s of ['open', 'locked']) {
     await g.h('hostSetStatus', n, s);
+    await g.h('hostPick', n, 'B');
     for (const q of [(await g.call('getPlayerState', p.name, p.token)).question, (await g.call('getBoard')).question]) {
       assert.equal(q.status, s);
       assert.ok(!('pick' in q) && !('counts' in q));
@@ -68,7 +73,7 @@ test('the pick and counts stay secret until the reveal, for phones and the TV', 
 
 test('answers: only while open, last one counts, bad ones refused, no rank on phones', async () => {
   const g = await fresh();
-  const n = await g.q('A');
+  const n = await g.q();
   const p = await g.call('joinGame', 'Bo', '');
   const send = (a, tok = p.token) => g.call('submitAnswer', p.name, tok, n, a);
   await assert.rejects(send('B'), /not active/);
@@ -76,12 +81,42 @@ test('answers: only while open, last one counts, bad ones refused, no rank on ph
   await assert.rejects(send('D'), /Invalid/);
   await assert.rejects(send('AB'), /Invalid/);
   await assert.rejects(send('B', 'wrong'), /join again/);
+  await g.h('hostPick', n, 'A');
   await send('A'); await send('B');
   await g.h('hostSetStatus', n, 'locked');
   await assert.rejects(send('C'), /locked/);
   await g.h('hostSetStatus', n, 'revealed');
   const st = await g.call('getPlayerState', p.name, p.token);
   assert.deepEqual([st.myAnswer, st.result, st.me], ['B', 'diff', { points: 100, matches: 0 }]);
+});
+
+test('the host picks live: only during the round, can change it, and no reveal without it', async () => {
+  const g = await fresh();
+  const n = await g.q();
+  const pick = async () => (await g.h('hostGetAll')).questions[0].pick;
+  await assert.rejects(g.h('hostPick', n, 'A'), /only while/);
+  await g.h('hostSetStatus', n, 'open');
+  await assert.rejects(g.h('hostPick', n, 'D'), /Invalid/);
+  await assert.rejects(g.h('hostSetStatus', n, 'revealed'), /your own answer first/);
+  await g.h('hostPick', n, 'A'); await g.h('hostPick', n, 'B');
+  await g.h('hostSetStatus', n, 'locked');
+  await g.h('hostPick', n, 'C');
+  await g.h('hostSetStatus', n, 'open'); // reopening keeps the pick
+  assert.equal(await pick(), 'C');
+  await g.h('hostSetStatus', n, 'revealed');
+  await assert.rejects(g.h('hostPick', n, 'A'), /only while/);
+  await g.h('hostSetStatus', n, 'open'); // playing it again starts without one
+  assert.equal(await pick(), null);
+});
+
+test('an answer the host picked cannot be edited away mid-round', async () => {
+  const g = await fresh();
+  const q = { text: 'Q', options: ['a', 'b', 'c', 'd'] };
+  const { num } = await g.h('hostSaveQuestion', q);
+  await g.h('hostSetStatus', num, 'open'); await g.h('hostPick', num, 'D');
+  await assert.rejects(g.h('hostSaveQuestion', { ...q, num, options: ['a', 'b', 'c'] }), /picked/);
+  await g.h('hostSaveQuestion', { ...q, num, text: 'Q2' });
+  assert.equal((await g.h('hostGetAll')).questions[0].pick, 'D');
 });
 
 test('timer: late answers refused, 0 turns it off, reopening restarts it', async () => {
@@ -115,14 +150,13 @@ test('leaderboard is not sent to the TV link until shown; opening a question hid
 
 test('questions: add, edit, icons, checks, delete; opening one locks the other', async () => {
   const g = await fresh();
-  const save = (q) => g.h('hostSaveQuestion', { text: 'Q', options: ['a', 'b', 'c', ''], pick: 'A', icons: ['🍖', '', '🍉', '🎉'], ...q });
+  const save = (q) => g.h('hostSaveQuestion', { text: 'Q', options: ['a', 'b', 'c', ''], icons: ['🍖', '', '🍉', '🎉'], ...q });
   const { num: n } = await save({});
   assert.deepEqual((await g.h('hostGetAll')).questions[0].icons, ['🍖', '', '🍉']);
-  await save({ num: n, options: ['a', 'b', 'c', 'd'], pick: 'D' });
-  assert.equal((await g.h('hostGetAll')).questions[0].pick, 'D');
+  await save({ num: n, options: ['a', 'b', 'c', 'd'] });
+  assert.equal((await g.h('hostGetAll')).questions[0].options.length, 4);
   await assert.rejects(save({ options: ['a', '', 'c', 'd'] }), /in order/);
   await assert.rejects(save({ options: ['a', 'b'] }), /3 or 4/);
-  await assert.rejects(save({ pick: 'D' }), /host answer/);
   await assert.rejects(save({ text: ' ' }), /text is required/);
   const { num: m } = await save({});
   await g.h('hostSetStatus', n, 'open'); await g.h('hostSetStatus', m, 'open');
@@ -148,7 +182,7 @@ test('removing a player deletes their answers; their phone must join again', asy
 
 test('every host request needs a login', async () => {
   const g = await fresh();
-  for (const fn of ['hostGetAll', 'hostSaveQuestion', 'hostDeleteQuestion', 'hostSetStatus', 'hostReset', 'hostLoadTest',
+  for (const fn of ['hostGetAll', 'hostSaveQuestion', 'hostDeleteQuestion', 'hostSetStatus', 'hostPick', 'hostReset', 'hostLoadTest',
     'hostSetTimer', 'hostSetLeaderboard', 'hostRemovePlayer', 'hostChangePin'])
     for (const t of ['nope', null, PIN]) await assert.rejects(g.call(fn, t, 1, 'open'), /log in/, fn);
 });

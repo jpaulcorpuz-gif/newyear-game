@@ -1,6 +1,6 @@
 # Don't Think Like the Host
 
-A New Year party game. The host asks opinion questions; each player answers on their phone. An answer **different** from the host's secret pick is worth 100 points. Ties are broken by fewer matches with the host, and the top 6 win prizes.
+A New Year party game. The host asks opinion questions; the host and each player answer on their phones at the same time. An answer **different** from the host's is worth 100 points. Ties are broken by fewer matches with the host, and the top 6 win prizes.
 
 | Screen | Link |
 |---|---|
@@ -13,7 +13,7 @@ A New Year party game. The host asks opinion questions; each player answers on t
 - `index.html`, `style.css`, `app.js`: all three screens, served by GitHub Pages. Pushing to `main` updates the site. After changing the CSS or JS, raise the `?v=` number in `index.html` so phones load the new files.
 - `config.js`: the database address and its public key.
 - `supabase/schema.sql`: the game rules and storage (Supabase Postgres). The page can only call `game_call()`; host picks are not sent to phones or the TV before a question is revealed. Editing this file does not change the live database: apply the change there too.
-- Questions, picks and the host PIN are only in the database, not in this repository.
+- Questions and the host PIN are only in the database, not in this repository.
 
 ## Run it locally
 

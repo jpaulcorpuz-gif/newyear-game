@@ -22,7 +22,7 @@ create table game.questions (
   body text not null,
   options text[] not null check (cardinality(options) between 3 and 4),
   icons text[] not null default '{}',
-  pick text not null check (pick in ('A', 'B', 'C', 'D')),
+  pick text check (pick in ('A', 'B', 'C', 'D')), -- the host picks live, while the question is open
   status text not null default 'pending' check (status in ('pending', 'open', 'locked', 'revealed')),
   is_test boolean not null default false
 );
@@ -195,7 +195,7 @@ $$;
 
 create function game.save_question(q jsonb) returns jsonb language plpgsql set search_path = '' as $$
 declare
-  t text := btrim(coalesce(q->>'text', '')); pk text := upper(coalesce(q->>'pick', ''));
+  t text := btrim(coalesce(q->>'text', ''));
   raw text[]; opts text[]; ics text[]; n int := nullif(q->>'num', '')::int;
 begin
   select coalesce(array_agg(btrim(coalesce(v, '')) order by i), '{}') into raw from jsonb_array_elements_text(q->'options') with ordinality x(v, i);
@@ -203,15 +203,17 @@ begin
   if raw[1:cardinality(opts)] is distinct from opts then raise exception 'Fill options in order: A, B, C, then D.'; end if;
   if t = '' then raise exception 'Question text is required.'; end if;
   if cardinality(opts) not between 3 and 4 then raise exception 'Give 3 or 4 options.'; end if;
-  if length(pk) <> 1 or ascii(pk) - 64 not between 1 and cardinality(opts) then raise exception 'Pick the host answer (one of the filled options).'; end if;
   select array_agg(left(btrim(coalesce(q->'icons'->>(i - 1), '')), 16) order by i) into ics from generate_series(1, cardinality(opts)) i;
   if n is not null then
-    update game.questions set body = t, options = opts, icons = ics, pick = pk where num = n;
+    if exists (select 1 from game.questions where num = n and status <> 'pending' and ascii(pick) - 64 > cardinality(opts)) then
+      raise exception 'You picked the answer you are removing. Mark the question as not played first.';
+    end if;
+    update game.questions set body = t, options = opts, icons = ics where num = n;
     if not found then raise exception 'Question not found.'; end if;
   else
     if (select count(*) from game.questions) >= 30 then raise exception 'Already 30 questions.'; end if;
-    insert into game.questions (num, body, options, icons, pick)
-      select coalesce(max(num), 0) + 1, t, opts, ics, pk from game.questions returning num into n;
+    insert into game.questions (num, body, options, icons)
+      select coalesce(max(num), 0) + 1, t, opts, ics from game.questions returning num into n;
   end if;
   return jsonb_build_object('num', n);
 end $$;
@@ -223,11 +225,27 @@ begin
   update game.state set current_num = null where id = 1 and current_num = p_num;
 end $$;
 
+-- The host answers along with the players: the pick can change until the reveal.
+create function game.host_pick(p_num int, p_pick text) returns void language plpgsql set search_path = '' as $$
+declare q game.questions; pk text := upper(coalesce(p_pick, ''));
+begin
+  select * into q from game.questions where num = p_num;
+  if not found or q.status not in ('open', 'locked') then raise exception 'You can pick only while the question is being played.'; end if;
+  if length(pk) <> 1 or ascii(pk) - 64 not between 1 and cardinality(q.options) then raise exception 'Invalid pick.'; end if;
+  update game.questions set pick = pk where num = p_num;
+end $$;
+
 -- Opening a question makes it current, locks any other open one, restarts the clock and hides the leaderboard.
+-- A new round starts without a pick; reopening a locked question keeps it. No reveal without a pick.
 create function game.set_status(p_num int, p_status text) returns void language plpgsql set search_path = '' as $$
 begin
   if p_status is null or p_status not in ('pending', 'open', 'locked', 'revealed') then raise exception 'Bad status.'; end if;
-  update game.questions set status = p_status where num = p_num;
+  if p_status = 'revealed' and exists (select 1 from game.questions where num = p_num and pick is null) then
+    raise exception 'Pick your own answer first.';
+  end if;
+  update game.questions set status = p_status,
+    pick = case when p_status = 'open' and status in ('pending', 'revealed') then null else pick end
+  where num = p_num;
   if not found then raise exception 'Question not found.'; end if;
   if p_status = 'open' then
     update game.questions set status = 'locked' where status = 'open' and num <> p_num;
@@ -246,16 +264,16 @@ begin
   update game.state set current_num = null, opened_at = null, revealed_at = null, show_leaderboard = false where id = 1;
 end $$;
 
--- 3 test questions (picks A, B, C) and 9 test players. Expected table: tests/game.test.mjs
+-- 3 test questions and 9 test players. Expected table when the host picks A, B, C: tests/game.test.mjs
 create function game.load_test() returns jsonb language plpgsql set search_path = '' as $$
 declare b int; r record; pid bigint;
 begin
   perform game.reset();
   select coalesce(max(num), 0) into b from game.questions;
-  insert into game.questions (num, body, options, icons, pick, is_test) values
-    (b + 1, '[TEST] Best New Year food?', '{Lechon,Pancit,Fruit salad,Barbecue}', '{🍖,🍜,🍉,🍢}', 'A', true),
-    (b + 2, '[TEST] Best way to watch the countdown?', '{At home,Outside with fireworks,Sleeping}', '{🏠,🎆,😴}', 'B', true),
-    (b + 3, '[TEST] Best New Year resolution?', '{Exercise,Save money,Travel more,Eat better}', '{🏃,💰,✈️,🥗}', 'C', true);
+  insert into game.questions (num, body, options, icons, is_test) values
+    (b + 1, '[TEST] Best New Year food?', '{Lechon,Pancit,Fruit salad,Barbecue}', '{🍖,🍜,🍉,🍢}', true),
+    (b + 2, '[TEST] Best way to watch the countdown?', '{At home,Outside with fireworks,Sleeping}', '{🏠,🎆,😴}', true),
+    (b + 3, '[TEST] Best New Year resolution?', '{Exercise,Save money,Travel more,Eat better}', '{🏃,💰,✈️,🥗}', true);
   for r in select * from (values
     ('Test Ana', 'BBA'), ('Test Ben', 'ACB'), ('Test Cara', 'BAD'), ('Test Hal', 'CCA'), ('Test Ivy', 'B'),
     ('Test Eve', ''), ('Test Jo', ''), ('Test Dan', 'AB'), ('Test Fay', 'ABC')) v(name, ans)
@@ -310,6 +328,7 @@ begin
       when 'hostSaveQuestion' then res := game.save_question(args->1);
       when 'hostDeleteQuestion' then perform game.delete_question(a1::int);
       when 'hostSetStatus' then perform game.set_status(a1::int, a2);
+      when 'hostPick' then perform game.host_pick(a1::int, a2);
       when 'hostReset' then perform game.reset();
       when 'hostLoadTest' then res := game.load_test();
       when 'hostSetTimer' then
