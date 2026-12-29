@@ -175,6 +175,7 @@ create function game.board() returns jsonb language sql stable set search_path =
     'showLeaderboard', s.show_leaderboard,
     'revealed', (select count(*) from game.questions where status = 'revealed'),
     'totalQuestions', (select count(*) from game.questions),
+    'players', (select coalesce(jsonb_agg(p.name order by p.id), '[]') from game.players p),
     'playerCount', (select count(*) from game.players),
     'serverNow', game.ms(clock_timestamp()))
   from game.state s where s.id = 1

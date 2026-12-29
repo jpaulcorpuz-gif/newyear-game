@@ -12,6 +12,7 @@ http.createServer((req, res) => {
     let b = '';
     req.on('data', (c) => (b += c)).on('end', async () => { const { fn, args } = JSON.parse(b); send('application/json', JSON.stringify(await raw(fn, ...args))); });
   } else if (path === '/config.js') send('text/javascript', "var CONFIG = { url: '', key: '' };");
+  else if (path === '/style.css' || path === '/app.js') send(path.endsWith('css') ? 'text/css' : 'text/javascript', readFileSync(new URL('..' + path, import.meta.url)));
   else if (path === '/') send('text/html; charset=utf-8', readFileSync(new URL('../index.html', import.meta.url)));
   else { res.writeHead(404); res.end(); }
 }).listen(PORT, () => console.log('http://localhost:' + PORT));

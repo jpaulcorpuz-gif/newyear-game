@@ -105,6 +105,7 @@ test('leaderboard is not sent to the TV link until shown; opening a question hid
   const n = await g.q();
   await g.call('joinGame', 'Bo', '');
   assert.deepEqual((await g.call('getBoard')).leaderboard, []);
+  assert.deepEqual((await g.call('getBoard')).players, ['Bo']);
   await g.h('hostSetLeaderboard', true);
   assert.equal((await g.call('getBoard')).leaderboard.length, 1);
   await g.h('hostSetStatus', n, 'open');
