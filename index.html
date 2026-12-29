@@ -192,6 +192,7 @@
   .tile .L { flex: none; width: 8vh; height: 8vh; border-radius: 16px; display: grid; place-items: center; background: rgba(0,0,0,.28); font-family: 'Fraunces', serif; font-weight: 800; font-size: 5vh; }
   .tile .ic { font-size: 11vh; line-height: 1; filter: drop-shadow(0 .6vh .8vh rgba(0,0,0,.35)); }
   .tile .t { font-size: clamp(22px, 4.6vh, 64px); font-weight: 700; line-height: 1.1; text-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .tile .t.long { font-size: clamp(17px, 3.4vh, 48px); }
   .tile .n { margin-left: auto; font-family: 'Fraunces', serif; font-weight: 800; font-size: 9vh; text-shadow: 0 3px 10px rgba(0,0,0,.35); }
   .tile .fill { position: absolute; inset: 0 auto 0 0; background: rgba(255,255,255,.22); transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
   .tile .tag { position: absolute; top: 1.4vh; right: 1.6vw; background: var(--gold); color: #1b1400; font-weight: 800; font-size: 2.2vh; letter-spacing: .06em; text-transform: uppercase; padding: .6vh 1.2vh; border-radius: 999px; }
@@ -544,7 +545,7 @@ function renderBoard(b) {
       q.options.forEach(function (o, i) {
         var L = LETTERS[i], pick = rev && q.pick === L, n = rev ? q.counts[i] : null;
         h += '<div class="tile t' + L + (pick ? ' hostpick' : '') + '">' + (rev ? '<div class="fill" style="width:0%" data-w="' + Math.round(n / total * 100) + '"></div>' : '') +
-          '<span class="L">' + L + '</span>' + icon(q, i) + '<span class="t">' + esc(o) + '</span>' +
+          '<span class="L">' + L + '</span>' + icon(q, i) + '<span class="t' + (o.length > 32 ? ' long' : '') + '">' + esc(o) + '</span>' +
           (rev ? '<span class="n">' + n + '</span>' : '') + (pick ? '<span class="tag">★ Host\'s pick</span>' : '') + '</div>';
       });
       h += '</div>';
