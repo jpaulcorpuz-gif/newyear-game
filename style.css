@@ -155,4 +155,5 @@ button:disabled { opacity: .5; cursor: default; }
   .opts { grid-auto-rows: minmax(60px, auto); gap: 8px; } .opt { font-size: 23px; gap: 10px; padding: 6px 12px; } .opt .sign { font-size: 32px; width: 30px; } .opt .ic { font-size: 28px; }
   .status { min-height: 42px; font-size: 20px; }
   .pad { padding-top: 16px; padding-bottom: 14px; gap: 12px; } .bursts .fw { height: 116px; width: auto; } .ans { font-size: 25px; margin-top: 8px; } .card { padding: 14px 16px; }
+  .title { font-size: min(44px, 11vw); } #p-fw .fw { height: 84px; }
 }
